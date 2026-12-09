@@ -32,6 +32,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     var error by mutableStateOf<String?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
     var dialog by mutableStateOf<GameDialog?>(null)
+    var selectedBuildingId by mutableStateOf<String?>(null)
+    var requestedTab by mutableStateOf<Int?>(null)
     var constructionOpen by mutableStateOf(false)
 
     init { load() }
@@ -65,11 +67,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun build(type: BuildingType) = change(operation = { it.build(type) }) { dialog = null; constructionOpen = false }
+    fun build(type: BuildingType) = change(operation = { it.build(type) }) { dialog = null; constructionOpen = false; selectedBuildingId = null }
     fun upgradeBuilding(building: Building) = change(operation = { it.upgradeBuilding(building.id) }) { dialog = null; notice = "${building.type.title}: уровень ${building.level + 1}" }
     fun research(item: Research) = change(operation = { it.research(item) }) { dialog = null; notice = "Изучено: ${item.title}" }
     fun claimQuest(quest: Quest) = change(operation = { it.claimQuest(quest) }) { dialog = GameDialog.Reward(quest.title, quest.reward) }
     fun dismissNotice() { notice = null }
+    fun helpBuilding(building: Building) = change(operation = { it.helpBuilding(building.id) }) { selectedBuildingId = null; dialog = GameDialog.Reward("Отличная работа!", it.helpReward(building)) }
+    fun pursueQuest(quest: Quest) {
+        val type = when (quest) { Quest.FIRST_HARVEST -> BuildingType.FARM; Quest.WOODWORK -> BuildingType.SAWMILL; Quest.STONEWORK -> BuildingType.QUARRY; else -> null }
+        when {
+            type != null -> if (game.buildings.none { it.type == type }) constructionOpen = true else requestedTab = 1
+            quest == Quest.NEW_NEIGHBOR -> requestedTab = 1
+            quest == Quest.FIRST_UPGRADE || quest == Quest.MASTER_BUILDERS -> selectedBuildingId = game.buildings.firstOrNull { it.level < 3 }?.id
+            quest == Quest.EMERALD_RESERVE -> requestedTab = 2
+            else -> requestedTab = 3
+        }
+    }
     fun assign(person: Villager, buildingId: String?) = change(operation = { it.assign(person.id, buildingId) })
     fun invite() = change(operation = { it.invite() })
     fun trade(trade: Trade) = change(operation = { it.trade(trade) }) { dialog = null }
@@ -80,6 +93,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun dismissDay() { dialog = if (game.pendingEvent == EventKind.TRADER) GameDialog.Trader else null }
     fun trader(buy: Boolean) = change(operation = { it.resolveTrader(buy) }) { dialog = null }
-    fun reset() = change(allowReset = true, operation = { Village() }) { dialog = null; constructionOpen = false }
+    fun reset() = change(allowReset = true, operation = { Village() }) { dialog = null; constructionOpen = false; selectedBuildingId = null }
     fun dismissError() { error = null }
 }

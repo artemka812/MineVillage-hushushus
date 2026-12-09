@@ -59,6 +59,7 @@ data class Village(
     val nextVillagerNumber: Int = 4,
     val researches: Set<Research> = emptySet(),
     val claimedQuests: Set<String> = emptySet(),
+    val helpedBuildings: Set<String> = emptySet(),
 ) {
     val capacity get() = buildings.filter { it.type == BuildingType.HOUSE }.sumOf { housing(it) }
     private fun housing(building: Building) = when (building.level) { 1 -> 3; 2 -> 5; else -> 8 }
@@ -162,6 +163,25 @@ data class Village(
         require(quest.isComplete(this)) { "Задание ещё не выполнено" }
         return copy(resources = resources + quest.reward, claimedQuests = claimedQuests + quest.name)
     }
+    fun helpReward(building: Building): Resources = when (building.type) {
+        BuildingType.FARM -> Resources(food = 4)
+        BuildingType.SAWMILL -> Resources(wood = 3)
+        BuildingType.QUARRY -> Resources(stone = 2)
+        BuildingType.TOWER -> Resources(emeralds = 1)
+        BuildingType.HOUSE -> Resources()
+    }
+    fun helpProblem(building: Building): String? = when {
+        pendingEvent != null -> "Сначала ответь торговцу"
+        building.type == BuildingType.HOUSE -> "Здесь можно пригласить жителей"
+        building.id in helpedBuildings -> "На сегодня готово. Возвращайся завтра!"
+        villagers.none { it.buildingId == building.id } -> "Сначала назначь работника"
+        else -> null
+    }
+    fun helpBuilding(id: String): Village {
+        val building = requireNotNull(buildings.find { it.id == id }) { "Здание не найдено" }
+        require(helpProblem(building) == null) { helpProblem(building)!! }
+        return copy(resources = resources + helpReward(building), helpedBuildings = helpedBuildings + id)
+    }
     fun available(building: Building, person: Villager) = building.type != BuildingType.HOUSE && villagers.none { it.id != person.id && it.buildingId == building.id }
     fun assign(personId: String, buildingId: String?): Village {
         val person = requireNotNull(villagers.find { it.id == personId }) { "Житель не найден" }
@@ -209,7 +229,7 @@ data class Village(
             }
             null -> notes += "В деревне прошёл спокойный день."
         }
-        return copy(day = day + 1, resources = stock, villagers = people,
+        return copy(day = day + 1, resources = stock, villagers = people, helpedBuildings = emptySet(),
             pendingEvent = event.takeIf { it == EventKind.TRADER },
             logs = (logs + DayLog(day + 1, people.size, stock, notes.joinToString("\n\n"), event)).takeLast(GameConfig.historyDays))
     }
@@ -225,6 +245,7 @@ data class Village(
 
     fun validate(): Village {
         require(day >= 1 && level in 1..3 && resources.covers(Resources())) { "Некорректные параметры сохранения" }
+        require(helpedBuildings.all { id -> buildings.any { it.id == id && it.type != BuildingType.HOUSE } }) { "Некорректная помощь жителям" }
         require(buildings.all { it.level in 1..3 }) { "Некорректный уровень здания" }
         require(claimedQuests.all { name -> Quest.entries.any { it.name == name } }) { "Неизвестное задание" }
         require(villagers.isNotEmpty() && villagers.size <= capacity) { "Некорректное население" }

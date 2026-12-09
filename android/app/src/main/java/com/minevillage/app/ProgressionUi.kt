@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -47,15 +46,16 @@ fun QuestCard(model: GameViewModel, compact: Boolean = false) {
             } else {
                 Text("ЗАДАНИЕ ${game.completedQuestsCount + 1} / ${Quest.entries.size}", color = Sand, style = MaterialTheme.typography.labelSmall)
                 Text(quest.title, style = MaterialTheme.typography.titleLarge)
-                Text(quest.description, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                if (!compact) Text(quest.description, color = Muted, style = MaterialTheme.typography.bodyMedium)
                 GoalRow("Прогресс", quest.progress(game), quest.target)
-                Text("Награда", color = Sand, style = MaterialTheme.typography.labelLarge)
+                if (!compact) Text("Награда", color = Sand, style = MaterialTheme.typography.labelLarge)
                 Cost(quest.reward)
                 Button(
                     onClick = { model.claimQuest(quest) },
                     enabled = quest.isComplete(game) && !model.busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("claim-quest"),
                 ) { Text("Забрать награду") }
+                if (!quest.isComplete(game)) OutlinedButton(onClick = { model.pursueQuest(quest) }, enabled = !model.busy, modifier = Modifier.fillMaxWidth().testTag("pursue-quest")) { Text("К делу →") }
             }
         }
     }
@@ -76,7 +76,7 @@ fun BuildingProgressCard(building: Building, model: GameViewModel) {
                 BuildingArt(building.type, Modifier.size(80.dp), level = building.level)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(building.type.title, style = MaterialTheme.typography.titleMedium)
-                    Text("УРОВЕНЬ $rank", color = Sand, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Text("УРОВЕНЬ $rank", color = Sand, style = MaterialTheme.typography.labelSmall, fontFamily = VillageFont)
                     Text(game.buildingEffect(building), color = Muted, style = MaterialTheme.typography.bodyMedium)
                 }
             }

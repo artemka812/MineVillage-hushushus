@@ -62,8 +62,9 @@ class ProgressionUiTest {
         compose.onNodeWithTag("claim-quest").assertIsNotEnabled()
 
         val houseId = rewarded.buildings.first { it.type == BuildingType.HOUSE }.id
-        compose.onNodeWithTag("village-list").performScrollToNode(hasTestTag("upgrade-building-$houseId"))
-        compose.onNodeWithTag("upgrade-building-$houseId").performClick()
+        compose.onNodeWithTag("village-list").performScrollToNode(hasTestTag("building-$houseId"))
+        compose.onNodeWithTag("building-$houseId").performClick()
+        compose.onNodeWithTag("upgrade-building-$houseId").performScrollTo().performClick()
         compose.onNodeWithTag("confirm-upgrade-building").performClick()
         ready()
         val upgraded = store().load()
@@ -94,5 +95,27 @@ class ProgressionUiTest {
         compose.onNodeWithTag("development-list").performScrollToNode(hasTestTag("research-AGRICULTURE"))
         compose.onNodeWithTag("research-AGRICULTURE").assertIsNotEnabled()
         assertEquals(researched, store().load())
+    }
+
+    @Test fun tappingResourcesRewardsOnceAndKeepsDailyLimitAfterReload() {
+        var game = Village().build(BuildingType.FARM)
+        val farm = game.buildings.last()
+        game = game.assign(game.villagers.first().id, farm.id)
+        store().save(game)
+        compose.runOnUiThread { ViewModelProvider(compose.activity)[GameViewModel::class.java].load() }
+        ready()
+        compose.onNodeWithTag("building-${farm.id}").performClick()
+        compose.onNodeWithTag("collect-work").assertIsNotEnabled()
+        repeat(3) { compose.onNodeWithTag("work-target").performClick(); compose.waitForIdle() }
+        compose.onNodeWithTag("collect-work").assertIsEnabled().performClick()
+        ready()
+        compose.onNodeWithTag("dismiss-reward").performClick()
+        assertEquals(game.resources + Resources(food = 4), store().load().resources)
+        assertEquals(setOf(farm.id), store().load().helpedBuildings)
+        compose.runOnUiThread { ViewModelProvider(compose.activity)[GameViewModel::class.java].load() }
+        ready()
+        compose.onNodeWithTag("building-${farm.id}").performClick()
+        compose.onNodeWithTag("collect-work").assertIsNotEnabled()
+        compose.onNodeWithTag("work-target").assertIsNotEnabled()
     }
 }

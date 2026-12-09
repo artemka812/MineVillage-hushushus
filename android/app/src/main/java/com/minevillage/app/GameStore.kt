@@ -23,6 +23,7 @@ class GameStore(directory: File) {
             nextVillagerNumber = root.getInt("nextVillagerNumber"),
             researches = strings(root.optJSONArray("researches")).map(Research::valueOf).toSet(),
             claimedQuests = strings(root.optJSONArray("claimedQuests")).toSet(),
+            helpedBuildings = strings(root.optJSONArray("helpedBuildings")).toSet(),
         ).validate()
     }
 
@@ -35,6 +36,7 @@ class GameStore(directory: File) {
             put("buildings", JSONArray(game.buildings.map { JSONObject().put("id", it.id).put("type", it.type.name).put("level", it.level) }))
             put("researches", JSONArray(game.researches.map { it.name }))
             put("claimedQuests", JSONArray(game.claimedQuests.toList()))
+            put("helpedBuildings", JSONArray(game.helpedBuildings.toList()))
             put("villagers", JSONArray(game.villagers.map { JSONObject().put("id", it.id).put("number", it.number).put("buildingId", it.buildingId ?: JSONObject.NULL) }))
             put("logs", JSONArray(game.logs.map { JSONObject().put("day", it.day).put("population", it.population).put("resources", writeResources(it.resources)).put("summary", it.summary).put("event", it.event?.name ?: JSONObject.NULL) }))
         }

@@ -212,4 +212,31 @@ class ProgressionTest {
         assertEquals(stock + Resources(6, 5, 2), game.resources)
         assertTrue(game.resources.covers(Resources()))
     }
+
+    @Test fun helpingNeedsWorkerAndPaysOnlyOncePerBuildingPerDay() {
+        var game = worker(BuildingType.FARM)
+        val farm = game.buildings.last()
+        rejected { game.assign(game.villagers.first().id, null).helpBuilding(farm.id) }
+        rejected { game.helpBuilding(game.buildings.first().id) }
+        rejected { game.helpBuilding("missing") }
+        val stock = game.resources
+        game = game.helpBuilding(farm.id).validate()
+        assertEquals(stock + Resources(food = 4), game.resources)
+        assertEquals(setOf(farm.id), game.helpedBuildings)
+        rejected { game.helpBuilding(farm.id) }
+        rejected { game.assign(game.villagers.first().id, null).assign(game.villagers.first().id, farm.id).helpBuilding(farm.id) }
+        val tomorrow = game.nextDay(null)
+        assertTrue(tomorrow.helpedBuildings.isEmpty())
+        assertEquals(tomorrow.resources + Resources(food = 4), tomorrow.helpBuilding(farm.id).resources)
+    }
+    @Test fun helpBonusesAreBoundedAndTraderMustBeResolvedFirst() {
+        val bonuses = mapOf(BuildingType.FARM to Resources(food = 4), BuildingType.SAWMILL to Resources(wood = 3), BuildingType.QUARRY to Resources(stone = 2), BuildingType.TOWER to Resources(emeralds = 1))
+        bonuses.forEach { (type, reward) ->
+            val game = worker(type)
+            val building = game.buildings.last()
+            assertEquals(game.resources + reward, game.helpBuilding(building.id).resources)
+            rejected { game.copy(pendingEvent = EventKind.TRADER).helpBuilding(building.id) }
+        }
+        rejected { Village(helpedBuildings = setOf("unknown")).validate() }
+    }
 }

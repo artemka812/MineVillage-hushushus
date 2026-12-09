@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +46,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MineVillageApp(model: GameViewModel = viewModel()) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(model.requestedTab) { model.requestedTab?.let { selectedTab = it; model.requestedTab = null } }
     val tabs = listOf("Деревня", "Жители", "Рынок", "Развитие", "Обзор")
     val tags = listOf("village", "residents", "market", "development", "stats")
     val snackbar = remember { SnackbarHostState() }
@@ -96,6 +96,8 @@ fun MineVillageApp(model: GameViewModel = viewModel()) {
         }
     }
 
+    BuildingInteractionSheet(model)
+
     if (model.error != null) AlertDialog(
         onDismissRequest = model::dismissError, title = { Text("Действие не выполнено") },
         text = { Text(model.error.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissError) { Text("Понятно") } },
@@ -126,22 +128,13 @@ fun VillageScreen(model: GameViewModel, modifier: Modifier) {
             Text("${game.levelTitle} · Ур. ${game.level}", color = Sand, fontSize = 12.sp)
         } }
         item { ResourceHud(game.resources) }
+        item { VillagePlayground(model) }
         item { QuestCard(model, compact = true) }
-        item { Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp))) {
-            VillageArt(game, Modifier.fillMaxSize())
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xB30C1512)).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${game.villagers.size}/${game.capacity} жителей", color = Color.White, fontSize = 12.sp)
-                Text("${game.buildings.size} построек", color = Color.White, fontSize = 12.sp)
-                Text("Защита ${game.defense}", color = Lime, fontSize = 12.sp)
-            }
-        } }
-        item {
+        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val balance = game.production.food - game.foodConsumption
-            Text("Еда за день: ${if (balance >= 0) "+" else ""}$balance · Дерево +${game.production.wood} · Камень +${game.production.stone}", color = if (balance >= 0) Muted else MaterialTheme.colorScheme.error, fontSize = 12.sp)
-        }
-        item { Tip("Защита ${game.defense} / ${game.raidRequirement}", "Для следующего набега нужно ${game.raidRequirement} защиты. Улучшай башни и назначай стражников. Требования растут каждые 10 дней.") }
-        item { SectionTitle("Постройки", "Всё, что ты построил") }
-        items(game.buildings, key = { it.id }) { BuildingProgressCard(it, model) }
+            Metric("Еда / день", "${if (balance >= 0) "+" else ""}$balance", Modifier.weight(1f))
+            Metric("Защита", "${game.defense} / ${game.raidRequirement}", Modifier.weight(1f))
+        } }
         item { SectionTitle("Последние дни", "Дела твоей деревни") }
         if (game.logs.isEmpty()) item { EmptyHistory() }
         items(game.logs.takeLast(2).reversed(), key = { it.day }) { LogCard(it) }
@@ -172,7 +165,7 @@ fun ResourceHud(stock: Resources) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             ResourceKind.entries.forEach { kind -> Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ResourceIcon(kind, Modifier.size(26.dp))
-                Text(kind.amount(stock).toString(), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("resource-${kind.name}"))
+                Text(kind.amount(stock).toString(), fontWeight = FontWeight.Bold, fontFamily = VillageFont, modifier = Modifier.testTag("resource-${kind.name}"))
                 Text(kind.title, color = Muted, fontSize = 10.sp)
             } }
         }
@@ -186,7 +179,7 @@ fun ResourceGrid(stock: Resources) {
             kinds.forEach { kind -> Surface(Modifier.weight(1f), shape = RoundedCornerShape(10.dp), color = Panel, border = BorderStroke(1.dp, Border.copy(alpha = .7f))) {
                 Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                     ResourceIcon(kind, Modifier.size(28.dp)); Spacer(Modifier.width(11.dp))
-                    Column { Text(kind.title, color = Muted, fontSize = 11.sp); Text(kind.amount(stock).toString(), fontFamily = FontFamily.Monospace, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("resource-${kind.name}")) }
+                    Column { Text(kind.title, color = Muted, fontSize = 11.sp); Text(kind.amount(stock).toString(), fontFamily = VillageFont, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("resource-${kind.name}")) }
                 }
             } }
         } }
@@ -231,7 +224,7 @@ fun DevelopmentCard(model: GameViewModel) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (game.level < 3) "Путь к уровню ${game.level + 1}" else "Деревня процветает", style = MaterialTheme.typography.titleMedium)
-                Text("${game.level}/3", color = Lime, fontFamily = FontFamily.Monospace)
+                Text("${game.level}/3", color = Lime, fontFamily = VillageFont)
             }
             if (game.level < 3) {
                 GoalRow("Жители", game.villagers.size, game.upgradePopulation)
@@ -261,7 +254,7 @@ fun BuildingCard(type: BuildingType, model: GameViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BuildingArt(type, Modifier.size(78.dp), 1); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) { Text(type.title, style = MaterialTheme.typography.titleMedium, color = Ink); Text(type.purpose, fontSize = 12.sp, color = InkMuted) }
-                Text("×${model.game.buildings.count { it.type == type }}", color = InkMuted, fontFamily = FontFamily.Monospace)
+                Text("×${model.game.buildings.count { it.type == type }}", color = InkMuted, fontFamily = VillageFont)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Cost(cost, model.game.resources, onLight = true)
@@ -338,7 +331,7 @@ fun MarketScreen(model: GameViewModel, modifier: Modifier) {
 @Composable
 fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(modifier, color = Panel, shape = RoundedCornerShape(10.dp)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(value, fontSize = 23.sp, fontFamily = FontFamily.Monospace, color = Lime); Text(label, fontSize = 12.sp, color = Muted)
+        Text(value, fontSize = 23.sp, fontFamily = VillageFont, color = Lime); Text(label, fontSize = 12.sp, color = Muted)
     } }
 }
 
@@ -406,7 +399,12 @@ fun GameDialogs(model: GameViewModel) {
             confirmButton = { TextButton(onClick = { model.trade(dialog.trade) }, enabled = !model.busy, modifier = Modifier.testTag("confirm-trade")) { Text("Обменять") } },
             dismissButton = { TextButton(onClick = { model.dialog = null }, enabled = !model.busy) { Text("Отмена") } })
         is GameDialog.Day -> AlertDialog(onDismissRequest = model::dismissDay, title = { Text("День ${dialog.log.day} начинается") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) { dialog.log.event?.let { AtlasImage(GameArt.event(it), Modifier.fillMaxWidth().height(125.dp)) }; Text(dialog.log.summary) } },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) { dialog.log.event?.let { AtlasImage(GameArt.event(it), Modifier.fillMaxWidth().height(125.dp)) }
+                var details by rememberSaveable(dialog.log.day) { mutableStateOf(false) }
+                Text(if (details) dialog.log.summary else dialog.log.summary.substringAfterLast("\n\n"))
+                if (!details) { Text("Запасы", color = Muted); Cost(dialog.log.resources) }
+                TextButton(onClick = { details = !details }) { Text(if (details) "Свернуть" else "Подробности дня") }
+            } },
             confirmButton = { TextButton(onClick = model::dismissDay, modifier = Modifier.testTag("dismiss-day")) { Text("Продолжить") } })
         GameDialog.Trader -> AlertDialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
             title = { Text("Странствующий торговец") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { AtlasImage(GameArt.event(EventKind.TRADER), Modifier.fillMaxWidth().height(125.dp)); Text("На площади остановился караван. Сегодня можно купить 10 еды всего за 1 изумруд."); Cost(Resources(emeralds = 1), model.game.resources) } },
