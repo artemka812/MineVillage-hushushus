@@ -1,23 +1,29 @@
 workflows:
-  ios-workflow:
-    name: MineVillage iOS
-    instance_type: mac_mini_m2
-    max_build_duration: 30
-
+  android-mvp:
+    name: MineVillage Android MVP
+    instance_type: linux_x2
+    max_build_duration: 60
+    working_directory: android
     environment:
-      xcode: latest
-
+      java: 21
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
     scripts:
-      - name: Build iOS application
+      - name: Prepare Android SDK
         script: |
-          xcodebuild \
-            -project MineVillage.xcodeproj \
-            -scheme MineVillage \
-            -configuration Debug \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
+          set -e
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" > local.properties
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+          chmod +x gradlew
+      - name: Unit tests and Android lint
+        script: ./gradlew --no-daemon testDebugUnitTest lintDebug
+        test_report: app/build/test-results/testDebugUnitTest/*.xml
+      - name: Build installable APK
+        script: ./gradlew --no-daemon assembleDebug
     artifacts:
-      - build/Build/Products/**/*.app
+      - $CM_BUILD_DIR/android/app/build/outputs/apk/debug/*.apk
+      - $CM_BUILD_DIR/android/app/build/reports/lint-results-debug.html
+      - $CM_BUILD_DIR/android/app/build/reports/tests/testDebugUnitTest/**

@@ -1,9 +1,3 @@
-.build/
-.swiftpm/
-DerivedData/
-xcuserdata/
-*.xcuserstate
-.local-game.json
 .omx/
 android/.tools/
 android/.gradle/
