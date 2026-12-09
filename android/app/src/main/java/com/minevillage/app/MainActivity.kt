@@ -47,9 +47,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MineVillageApp(model: GameViewModel = viewModel()) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Деревня", "Жители", "Рынок", "Статистика")
-    val tags = listOf("village", "residents", "market", "stats")
+    val tabs = listOf("Деревня", "Жители", "Рынок", "Развитие", "Обзор")
+    val tags = listOf("village", "residents", "market", "development", "stats")
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(model.notice) { model.notice?.let { snackbar.showSnackbar(it); model.dismissNotice() } }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().testTag("game-root").semantics { testTagsAsResourceId = true; stateDescription = if (model.loading) "Загрузка" else if (model.busy) "Сохранение" else "Готово" },
         containerColor = Forest,
         bottomBar = {
@@ -59,7 +62,7 @@ fun MineVillageApp(model: GameViewModel = viewModel()) {
                     tabs.forEachIndexed { index, title -> NavigationBarItem(
                     selected = selectedTab == index, onClick = { selectedTab = index }, enabled = !model.busy,
                     modifier = Modifier.testTag("tab-${tags[index]}"), label = { Text(title, fontSize = 11.sp) },
-                    icon = { Icon(when (index) { 0 -> Icons.Default.Home; 1 -> Icons.Default.Person; 2 -> Icons.Default.ShoppingCart; else -> Icons.Default.Info }, contentDescription = null) },
+                    icon = { Icon(when (index) { 0 -> Icons.Default.Home; 1 -> Icons.Default.Person; 2 -> Icons.Default.ShoppingCart; 3 -> Icons.Default.Star; else -> Icons.Default.Info }, contentDescription = null) },
                     ) }
                 }
             }
@@ -77,6 +80,7 @@ fun MineVillageApp(model: GameViewModel = viewModel()) {
                 0 -> VillageScreen(model, Modifier.padding(insets))
                 1 -> ResidentsScreen(model, Modifier.padding(insets))
                 2 -> MarketScreen(model, Modifier.padding(insets))
+                3 -> DevelopmentScreen(model, Modifier.padding(insets))
                 else -> StatsScreen(model, Modifier.padding(insets))
             }
         }
@@ -112,16 +116,17 @@ fun ScreenHeading(title: String, subtitle: String, trailing: @Composable () -> U
 @Composable
 fun VillageScreen(model: GameViewModel, modifier: Modifier) {
     val game = model.game
-    LazyColumn(modifier.fillMaxSize().testTag("village-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    LazyColumn(modifier.fillMaxSize().testTag("village-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AtlasImage(GameArt.logo, Modifier.weight(1f).height(83.dp))
+            AtlasImage(GameArt.logo, Modifier.weight(1f).height(60.dp))
             IconButton(onClick = { model.dialog = GameDialog.Settings }, modifier = Modifier.testTag("open-settings")) { Icon(Icons.Default.Settings, "Настройки", tint = Muted) }
         } }
         item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Pill("ДЕНЬ ${game.day}", Lime)
             Text("${game.levelTitle} · Ур. ${game.level}", color = Sand, fontSize = 12.sp)
         } }
-        item { ResourceGrid(game.resources) }
+        item { ResourceHud(game.resources) }
+        item { QuestCard(model, compact = true) }
         item { Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp))) {
             VillageArt(game, Modifier.fillMaxSize())
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xB30C1512)).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -134,18 +139,9 @@ fun VillageScreen(model: GameViewModel, modifier: Modifier) {
             val balance = game.production.food - game.foodConsumption
             Text("Еда за день: ${if (balance >= 0) "+" else ""}$balance · Дерево +${game.production.wood} · Камень +${game.production.stone}", color = if (balance >= 0) Muted else MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
-        if (game.day == 1) item { Tip("Начни с фермы", "Построй ферму и назначь фермера во вкладке «Жители». Он даст 8 еды за день, а жители съедят 6.") }
-        item { DevelopmentCard(model) }
+        item { Tip("Защита ${game.defense} / ${game.raidRequirement}", "Для следующего набега нужно ${game.raidRequirement} защиты. Улучшай башни и назначай стражников. Требования растут каждые 10 дней.") }
         item { SectionTitle("Постройки", "Всё, что ты построил") }
-        items(BuildingType.entries.filter { type -> game.buildings.any { it.type == type } }) { type ->
-            Surface(color = Parchment, shape = RoundedCornerShape(8.dp), border = BorderStroke(2.dp, Color(0xFF927750))) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BuildingArt(type, Modifier.size(68.dp), game.level)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(type.title, color = Ink, fontWeight = FontWeight.Bold); Text(type.purpose, color = InkMuted, fontSize = 12.sp) }
-                    Text("×${game.buildings.count { it.type == type }}", color = Ink, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(8.dp))
-                }
-            }
-        }
+        items(game.buildings, key = { it.id }) { BuildingProgressCard(it, model) }
         item { SectionTitle("Последние дни", "Дела твоей деревни") }
         if (game.logs.isEmpty()) item { EmptyHistory() }
         items(game.logs.takeLast(2).reversed(), key = { it.day }) { LogCard(it) }
@@ -166,6 +162,19 @@ fun VillageActions(model: GameViewModel) {
                 if (model.busy) CircularProgressIndicator(Modifier.size(18.dp), color = Forest, strokeWidth = 2.dp)
                 else { Text("Следующий день", fontSize = 13.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp)) }
             }
+        }
+    }
+}
+
+@Composable
+fun ResourceHud(stock: Resources) {
+    Surface(color = Panel, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Border)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            ResourceKind.entries.forEach { kind -> Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ResourceIcon(kind, Modifier.size(26.dp))
+                Text(kind.amount(stock).toString(), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("resource-${kind.name}"))
+                Text(kind.title, color = Muted, fontSize = 10.sp)
+            } }
         }
     }
 }
@@ -245,16 +254,17 @@ fun GoalRow(label: String, current: Int, target: Int) {
 
 @Composable
 fun BuildingCard(type: BuildingType, model: GameViewModel) {
-    val affordable = model.game.resources.covers(type.cost)
+    val cost = model.game.buildCost(type)
+    val affordable = model.game.resources.covers(cost)
     Surface(color = Parchment, shape = RoundedCornerShape(8.dp), border = BorderStroke(2.dp, Color(0xFF927750))) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BuildingArt(type, Modifier.size(78.dp), model.game.level); Spacer(Modifier.width(12.dp))
+                BuildingArt(type, Modifier.size(78.dp), 1); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) { Text(type.title, style = MaterialTheme.typography.titleMedium, color = Ink); Text(type.purpose, fontSize = 12.sp, color = InkMuted) }
                 Text("×${model.game.buildings.count { it.type == type }}", color = InkMuted, fontFamily = FontFamily.Monospace)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Cost(type.cost, model.game.resources, onLight = true)
+                Cost(cost, model.game.resources, onLight = true)
                 Button(onClick = { model.dialog = GameDialog.Build(type) }, enabled = affordable && !model.busy, modifier = Modifier.testTag("build-${type.name}")) { Text("Строить") }
             }
             if (!affordable) Text("Недостаточно ресурсов", color = InkMuted, fontSize = 12.sp)
@@ -273,7 +283,7 @@ fun ResidentsScreen(model: GameViewModel, modifier: Modifier) {
         item { Surface(color = Panel, shape = RoundedCornerShape(12.dp)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Место для нового соседа", style = MaterialTheme.typography.titleMedium)
             Text("Жильё занято: ${game.villagers.size} из ${game.capacity}. Каждый житель съедает 2 еды в день.", color = Muted, fontSize = 13.sp)
-            Cost(GameConfig.invitationCost, game.resources)
+            Cost(game.invitationCost, game.resources)
             Button(onClick = model::invite, enabled = !model.busy && game.invitationProblem == null, modifier = Modifier.fillMaxWidth().testTag("invite-resident")) { Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Пригласить жителя") }
             game.invitationProblem?.let { Text(it, color = Sand, fontSize = 12.sp) }
         } } }
@@ -341,7 +351,7 @@ fun StatsScreen(model: GameViewModel, modifier: Modifier) {
         item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("Жители", "${game.villagers.size} / ${game.capacity}", Modifier.weight(1f)); Metric("Занятость", "${game.employed} / ${game.villagers.size}", Modifier.weight(1f)) } }
         item { SectionTitle("Производство за день") }
         item { ResourceGrid(game.production) }
-        item { Tip("Баланс деревни", "Расход еды: ${game.foodConsumption} за день. Защита: ${game.defense}. Два стражника отражают набеги; очки защиты не накапливаются.") }
+        item { Tip("Баланс деревни", "Расход еды: ${game.foodConsumption} за день. Защита: ${game.defense}. Для следующего набега нужно ${game.raidRequirement} защиты. Требование растёт до 5; очки защиты не накапливаются.") }
         item { SectionTitle("Запасы деревни") }
         item { ResourceGrid(game.resources) }
         item { SectionTitle("Журнал", "Последние 30 игровых дней") }
@@ -370,9 +380,28 @@ fun LogCard(log: DayLog) {
 fun GameDialogs(model: GameViewModel) {
     when (val dialog = model.dialog) {
         is GameDialog.Build -> AlertDialog(onDismissRequest = { if (!model.busy) model.dialog = null },
-            title = { Text("Построить: ${dialog.type.title}?") }, text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { Text(dialog.type.purpose); Cost(dialog.type.cost, model.game.resources) } },
+            title = { Text("Построить: ${dialog.type.title}?") }, text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { Text(dialog.type.purpose); Cost(model.game.buildCost(dialog.type), model.game.resources) } },
             confirmButton = { TextButton(onClick = { model.build(dialog.type) }, enabled = !model.busy, modifier = Modifier.testTag("confirm-build")) { Text("Построить") } },
             dismissButton = { TextButton(onClick = { model.dialog = null }, enabled = !model.busy) { Text("Отмена") } })
+        is GameDialog.BuildingUpgrade -> {
+            val building = model.game.buildings.firstOrNull { it.id == dialog.buildingId }
+            if (building != null) AlertDialog(onDismissRequest = { if (!model.busy) model.dialog = null },
+                title = { Text("${building.type.title}: уровень ${building.level + 1}") },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BuildingArt(building.type, Modifier.fillMaxWidth().height(110.dp), building.level + 1)
+                    Text(model.game.buildingUpgradeEffect(building))
+                    Cost(model.game.buildingUpgradeCost(building), model.game.resources)
+                } },
+                confirmButton = { TextButton(onClick = { model.upgradeBuilding(building) }, enabled = !model.busy && model.game.buildingUpgradeProblem(building) == null, modifier = Modifier.testTag("confirm-upgrade-building")) { Text("Улучшить") } },
+                dismissButton = { TextButton(onClick = { model.dialog = null }, enabled = !model.busy) { Text("Отмена") } })
+        }
+        is GameDialog.Study -> AlertDialog(onDismissRequest = { if (!model.busy) model.dialog = null },
+            title = { Text(dialog.item.title) }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(dialog.item.description); Cost(dialog.item.cost, model.game.resources) } },
+            confirmButton = { TextButton(onClick = { model.research(dialog.item) }, enabled = !model.busy, modifier = Modifier.testTag("confirm-research")) { Text("Изучить") } },
+            dismissButton = { TextButton(onClick = { model.dialog = null }, enabled = !model.busy) { Text("Отмена") } })
+        is GameDialog.Reward -> AlertDialog(onDismissRequest = { model.dialog = null }, title = { Text("Задание выполнено!") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { Text(dialog.title); Text("Награда уже в запасах деревни", color = Lime); Cost(dialog.reward) } },
+            confirmButton = { TextButton(onClick = { model.dialog = null }, modifier = Modifier.testTag("dismiss-reward")) { Text("Отлично") } })
         is GameDialog.Deal -> AlertDialog(onDismissRequest = { if (!model.busy) model.dialog = null }, title = { Text("Подтвердить обмен?") }, text = { Text(dialog.trade.subtitle) },
             confirmButton = { TextButton(onClick = { model.trade(dialog.trade) }, enabled = !model.busy, modifier = Modifier.testTag("confirm-trade")) { Text("Обменять") } },
             dismissButton = { TextButton(onClick = { model.dialog = null }, enabled = !model.busy) { Text("Отмена") } })

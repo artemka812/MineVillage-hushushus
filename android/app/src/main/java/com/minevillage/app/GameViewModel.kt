@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 
 sealed interface GameDialog {
     data class Build(val type: BuildingType) : GameDialog
+    data class BuildingUpgrade(val buildingId: String) : GameDialog
+    data class Study(val item: Research) : GameDialog
+    data class Reward(val title: String, val reward: Resources) : GameDialog
     data class Deal(val trade: Trade) : GameDialog
     data class Day(val log: DayLog) : GameDialog
     data object Trader : GameDialog
@@ -27,6 +30,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     var busy by mutableStateOf(false); private set
     var loadError by mutableStateOf<String?>(null); private set
     var error by mutableStateOf<String?>(null); private set
+    var notice by mutableStateOf<String?>(null); private set
     var dialog by mutableStateOf<GameDialog?>(null)
     var constructionOpen by mutableStateOf(false)
 
@@ -62,6 +66,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun build(type: BuildingType) = change(operation = { it.build(type) }) { dialog = null; constructionOpen = false }
+    fun upgradeBuilding(building: Building) = change(operation = { it.upgradeBuilding(building.id) }) { dialog = null; notice = "${building.type.title}: уровень ${building.level + 1}" }
+    fun research(item: Research) = change(operation = { it.research(item) }) { dialog = null; notice = "Изучено: ${item.title}" }
+    fun claimQuest(quest: Quest) = change(operation = { it.claimQuest(quest) }) { dialog = GameDialog.Reward(quest.title, quest.reward) }
+    fun dismissNotice() { notice = null }
     fun assign(person: Villager, buildingId: String?) = change(operation = { it.assign(person.id, buildingId) })
     fun invite() = change(operation = { it.invite() })
     fun trade(trade: Trade) = change(operation = { it.trade(trade) }) { dialog = null }
