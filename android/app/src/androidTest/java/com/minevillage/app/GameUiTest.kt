@@ -30,7 +30,6 @@ class GameUiTest {
     }
 
     @Test fun buildFarmAndAssignFarmer() {
-        compose.onNodeWithTag("village-list").performScrollToNode(hasTestTag("open-construction"))
         compose.onNodeWithTag("open-construction").performClick()
         compose.onNodeWithTag("build-FARM").performClick()
         compose.onNodeWithTag("confirm-build").performClick()
@@ -56,7 +55,6 @@ class GameUiTest {
     }
 
     @Test fun nextDayShowsResultAndAdvancesOnce() {
-        compose.onNodeWithTag("village-list").performScrollToNode(hasTestTag("next-day"))
         compose.onNodeWithTag("next-day").performClick()
         ready()
         compose.onNodeWithText("День 2 начинается").assertIsDisplayed()

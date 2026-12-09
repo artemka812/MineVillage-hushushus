@@ -26,6 +26,7 @@ fun MineVillageTheme(content: @Composable () -> Unit) {
         colorScheme = darkColorScheme(
             primary = Lime, onPrimary = Color(0xFF1C2A15), primaryContainer = Color(0xFF31452A),
             onPrimaryContainer = Color(0xFFE0F0C7), secondary = Sand, onSecondary = Color(0xFF322818),
+            secondaryContainer = Color(0xFF354B2D), onSecondaryContainer = Lime,
             background = Forest, onBackground = Color(0xFFF0F0E5), surface = Panel,
             onSurface = Color(0xFFF0F0E5), surfaceVariant = Color(0xFF25362B),
             onSurfaceVariant = Muted, outline = Border, error = Color(0xFFFFB4A8),

@@ -2,6 +2,7 @@ package com.minevillage.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -36,7 +37,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.rgb(12, 21, 18)))
         setContent { MineVillageTheme { MineVillageApp() } }
     }
 }
@@ -51,12 +53,15 @@ fun MineVillageApp(model: GameViewModel = viewModel()) {
         modifier = Modifier.fillMaxSize().testTag("game-root").semantics { testTagsAsResourceId = true; stateDescription = if (model.loading) "Загрузка" else if (model.busy) "Сохранение" else "Готово" },
         containerColor = Forest,
         bottomBar = {
-            if (!model.loading && model.loadError == null) NavigationBar(containerColor = Panel, tonalElevation = 0.dp) {
-                tabs.forEachIndexed { index, title -> NavigationBarItem(
+            if (!model.loading && model.loadError == null) Column {
+                if (selectedTab == 0) VillageActions(model)
+                NavigationBar(containerColor = Panel, tonalElevation = 0.dp) {
+                    tabs.forEachIndexed { index, title -> NavigationBarItem(
                     selected = selectedTab == index, onClick = { selectedTab = index }, enabled = !model.busy,
                     modifier = Modifier.testTag("tab-${tags[index]}"), label = { Text(title, fontSize = 11.sp) },
                     icon = { Icon(when (index) { 0 -> Icons.Default.Home; 1 -> Icons.Default.Person; 2 -> Icons.Default.ShoppingCart; else -> Icons.Default.Info }, contentDescription = null) },
-                ) }
+                    ) }
+                }
             }
         },
     ) { insets ->
@@ -125,20 +130,11 @@ fun VillageScreen(model: GameViewModel, modifier: Modifier) {
                 Text("Защита ${game.defense}", color = Lime, fontSize = 12.sp)
             }
         } }
-        if (game.day == 1) item { Tip("Начни с фермы", "Построй ферму и назначь фермера во вкладке «Жители». Он даст 8 еды за день, а жители съедят 6.") }
-        item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = model::nextDay, enabled = !model.busy && game.pendingEvent == null,
-                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("next-day"), shape = RoundedCornerShape(10.dp)) {
-                if (model.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Forest)
-                else { Text("Следующий день", fontWeight = FontWeight.Bold); Spacer(Modifier.width(10.dp)); Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp)) }
-            }
-            OutlinedButton(onClick = { model.constructionOpen = true }, enabled = !model.busy,
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("open-construction"), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Border)) {
-                Icon(Icons.Default.Build, null, Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Построить здание")
-            }
+        item {
             val balance = game.production.food - game.foodConsumption
             Text("Еда за день: ${if (balance >= 0) "+" else ""}$balance · Дерево +${game.production.wood} · Камень +${game.production.stone}", color = if (balance >= 0) Muted else MaterialTheme.colorScheme.error, fontSize = 12.sp)
-        } }
+        }
+        if (game.day == 1) item { Tip("Начни с фермы", "Построй ферму и назначь фермера во вкладке «Жители». Он даст 8 еды за день, а жители съедят 6.") }
         item { DevelopmentCard(model) }
         item { SectionTitle("Постройки", "Всё, что ты построил") }
         items(BuildingType.entries.filter { type -> game.buildings.any { it.type == type } }) { type ->
@@ -153,6 +149,24 @@ fun VillageScreen(model: GameViewModel, modifier: Modifier) {
         item { SectionTitle("Последние дни", "Дела твоей деревни") }
         if (game.logs.isEmpty()) item { EmptyHistory() }
         items(game.logs.takeLast(2).reversed(), key = { it.day }) { LogCard(it) }
+    }
+}
+
+@Composable
+fun VillageActions(model: GameViewModel) {
+    Surface(color = Forest, tonalElevation = 0.dp) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { model.constructionOpen = true }, enabled = !model.busy,
+                modifier = Modifier.weight(.4f).heightIn(min = 48.dp).testTag("open-construction"),
+                shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Border), contentPadding = PaddingValues(10.dp)) {
+                Icon(Icons.Default.Build, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Строить", fontSize = 13.sp)
+            }
+            Button(onClick = model::nextDay, enabled = !model.busy && model.game.pendingEvent == null,
+                modifier = Modifier.weight(.6f).heightIn(min = 48.dp).testTag("next-day"), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(10.dp)) {
+                if (model.busy) CircularProgressIndicator(Modifier.size(18.dp), color = Forest, strokeWidth = 2.dp)
+                else { Text("Следующий день", fontSize = 13.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp)) }
+            }
+        }
     }
 }
 
@@ -328,6 +342,8 @@ fun StatsScreen(model: GameViewModel, modifier: Modifier) {
         item { SectionTitle("Производство за день") }
         item { ResourceGrid(game.production) }
         item { Tip("Баланс деревни", "Расход еды: ${game.foodConsumption} за день. Защита: ${game.defense}. Два стражника отражают набеги; очки защиты не накапливаются.") }
+        item { SectionTitle("Запасы деревни") }
+        item { ResourceGrid(game.resources) }
         item { SectionTitle("Журнал", "Последние 30 игровых дней") }
         if (game.logs.isEmpty()) item { EmptyHistory() }
         items(game.logs.reversed(), key = { it.day }) { LogCard(it) }
